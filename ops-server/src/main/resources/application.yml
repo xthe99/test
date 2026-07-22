@@ -1,0 +1,106 @@
+server:
+  port: 8088
+
+spring:
+  application:
+    name: ops-server
+  datasource:
+    url: jdbc:h2:file:./data/opsdb;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+
+ops:
+  jwt:
+    secret: "ops-console-dev-secret-change-me-32bytes!!"
+    expire-seconds: 86400
+  portal:
+    base-url: http://localhost:5173
+  # local = 账号密码；oidc = 企业 SSO（未配 authorizationUri 时走 demo IdP）
+  sso:
+    mode: ${OPS_SSO_MODE:local}
+    client-id: ${OPS_SSO_CLIENT_ID:}
+    client-secret: ${OPS_SSO_CLIENT_SECRET:}
+    issuer: ${OPS_SSO_ISSUER:}
+    authorization-uri: ${OPS_SSO_AUTH_URI:}
+    token-uri: ${OPS_SSO_TOKEN_URI:}
+    user-info-uri: ${OPS_SSO_USERINFO_URI:}
+    redirect-uri: http://localhost:8088/api/auth/sso/callback
+    frontend-redirect: http://localhost:5173/login
+    scopes: openid profile email
+  vault:
+    enabled: ${OPS_VAULT_ENABLED:false}
+    address: ${OPS_VAULT_ADDR:}
+    token: ${OPS_VAULT_TOKEN:}
+    kv-mount: secret
+    file-path: ./vault-secrets.json
+  alert:
+    escalate-after-minutes: 15
+    escalate-scan-ms: 60000
+    rule-base-url: https://github.com/example/alert-rules
+  observability:
+    grafana-base: https://grafana.example
+    trace-base: https://skywalking.example
+    log-base: https://loki.example
+  adapters:
+    nacos:
+      enabled: true
+      mode: mock   # mock | http
+    bytebase:
+      mode: mock   # mock | http
+    argocd:
+      mode: mock   # mock | http
+  credentials:
+    adapters:
+      nacos:
+        DEV:
+          base-url: ${OPS_NACOS_DEV_URL:}
+          username: ${OPS_NACOS_DEV_USER:}
+          password: ${OPS_NACOS_DEV_PASSWORD:}
+          namespace: amp
+        PROD:
+          base-url: ${OPS_NACOS_PROD_URL:}
+          username: ${OPS_NACOS_PROD_USER:}
+          password: ${OPS_NACOS_PROD_PASSWORD:}
+          namespace: amp
+      bytebase:
+        DEV:
+          base-url: ${OPS_BYTEBASE_DEV_URL:}
+          token: ${OPS_BYTEBASE_DEV_TOKEN:}
+        PROD:
+          base-url: ${OPS_BYTEBASE_PROD_URL:}
+          token: ${OPS_BYTEBASE_PROD_TOKEN:}
+      argocd:
+        DEV:
+          base-url: ${OPS_ARGO_DEV_URL:}
+          token: ${OPS_ARGO_DEV_TOKEN:}
+        PROD:
+          base-url: ${OPS_ARGO_PROD_URL:}
+          token: ${OPS_ARGO_PROD_TOKEN:}
+
+logging:
+  level:
+    com.ops: INFO
