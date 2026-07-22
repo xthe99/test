@@ -16,6 +16,7 @@ import com.ops.common.EnvType;
 import com.ops.common.OpsRole;
 import com.ops.oncall.service.OncallService;
 import com.ops.policy.service.PolicyService;
+import com.ops.risk.RiskScoreService;
 import com.ops.ticket.executor.ExecutorRouter;
 import com.ops.ticket.model.*;
 import com.ops.ticket.repo.ChangeTicketRepository;
@@ -46,6 +47,7 @@ public class TicketService {
     private final NotifyAdapter notifyAdapter;
     private final RbacService rbacService;
     private final OncallService oncallService;
+    private final RiskScoreService riskScoreService;
     private final ObjectMapper objectMapper;
 
     private final AtomicInteger seq = new AtomicInteger(1);
@@ -126,6 +128,9 @@ public class TicketService {
         }
 
         ChangeTicket saved = ticketRepo.save(ticket);
+        Map<String, Object> risk = riskScoreService.score(saved);
+        saved.setRiskLevel(RiskLevel.valueOf(risk.get("level").toString()));
+        saved = ticketRepo.save(saved);
         auditService.record("TICKET_CREATE", "TICKET", saved.getId(), saved.getId(), null, toJson(saved), "SUCCESS");
         return saved;
     }

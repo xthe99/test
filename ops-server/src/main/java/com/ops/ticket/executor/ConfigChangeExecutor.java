@@ -65,7 +65,10 @@ public class ConfigChangeExecutor implements ChangeExecutor {
                         .build());
             }
 
-            AdapterResult result = nacosAdapter.publish(ticket.getEnv(), namespace, group, dataId, content, ticket.getIdempotencyKey());
+            AdapterResult result = nacosAdapter.publish(
+                    ticket.getEnv(), namespace, group, dataId, content, ticket.getIdempotencyKey(),
+                    payload.path("grayPercent").asInt(100),
+                    grayIps(payload.path("grayIps")));
             if (result.isSuccess()) {
                 var after = nacosAdapter.getConfig(ticket.getEnv(), namespace, group, dataId);
                 if (after != null) {
@@ -92,5 +95,13 @@ public class ConfigChangeExecutor implements ChangeExecutor {
     private String text(JsonNode node, String field, String def) {
         JsonNode v = node.get(field);
         return v == null || v.isNull() ? def : v.asText();
+    }
+
+    private java.util.List<String> grayIps(JsonNode node) {
+        java.util.List<String> ips = new java.util.ArrayList<>();
+        if (node != null && node.isArray()) {
+            node.forEach(n -> ips.add(n.asText()));
+        }
+        return ips;
     }
 }

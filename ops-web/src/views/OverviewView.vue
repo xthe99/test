@@ -11,8 +11,8 @@
     </div>
 
     <div class="panel">
-      <h3 style="margin:0 0 12px">Adapter 健康</h3>
-      <el-table :data="data.adapters || []" size="small">
+      <h3 style="margin:0 0 12px">Adapter / Vault / SSO</h3>
+      <el-table :data="data.adapters || []" size="small" style="margin-bottom:12px">
         <el-table-column prop="name" label="组件" />
         <el-table-column label="状态">
           <template #default="{ row }">
@@ -21,6 +21,7 @@
         </el-table-column>
         <el-table-column prop="detail" label="详情" />
       </el-table>
+      <pre class="pre">{{ JSON.stringify({ vault: data.vault, sso: data.sso }, null, 2) }}</pre>
     </div>
   </div>
 </template>
@@ -35,3 +36,10 @@ onMounted(async () => {
   Object.assign(data, res.data)
 })
 </script>
+
+<style scoped>
+.pre {
+  background: #0a1020; border: 1px solid var(--line); border-radius: 10px;
+  padding: 12px; white-space: pre-wrap; font-family: var(--mono); font-size: 12px;
+}
+</style>

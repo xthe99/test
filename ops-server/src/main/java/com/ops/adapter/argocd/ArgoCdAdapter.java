@@ -46,6 +46,11 @@ public class ArgoCdAdapter implements OpsAdapter {
     }
 
     public AdapterResult sync(EnvType env, String appName, String revision, String idempotencyKey) {
+        return sync(env, appName, revision, idempotencyKey, "ROLLING", 100);
+    }
+
+    public AdapterResult sync(EnvType env, String appName, String revision, String idempotencyKey,
+                              String strategy, int canaryPercent) {
         if (idempotencyKey != null && idempotencyDone.contains(idempotencyKey)) {
             ReleaseRecord existing = releases.get(appName + "|" + env);
             return AdapterResult.ok(existing == null ? "dup" : existing.syncId(), "{\"idempotent\":true}");
@@ -54,11 +59,16 @@ public class ArgoCdAdapter implements OpsAdapter {
             return syncHttp(env, appName, revision, idempotencyKey);
         }
         String syncId = "sync-" + UUID.randomUUID();
-        ReleaseRecord rec = new ReleaseRecord(appName, env, revision, syncId, "Healthy", System.currentTimeMillis());
+        String health = "CANARY".equalsIgnoreCase(strategy) ? "Progressing" : "Healthy";
+        ReleaseRecord rec = new ReleaseRecord(appName, env, revision, syncId, health, System.currentTimeMillis());
         releases.put(appName + "|" + env, rec);
         if (idempotencyKey != null) idempotencyDone.add(idempotencyKey);
         try {
-            return AdapterResult.ok(syncId, objectMapper.writeValueAsString(rec));
+            Map<String, Object> body = new java.util.LinkedHashMap<>();
+            body.put("record", rec);
+            body.put("strategy", strategy == null ? "ROLLING" : strategy);
+            body.put("canaryPercent", canaryPercent);
+            return AdapterResult.ok(syncId, objectMapper.writeValueAsString(body));
         } catch (Exception e) {
             return AdapterResult.fail(e.getMessage(), true);
         }

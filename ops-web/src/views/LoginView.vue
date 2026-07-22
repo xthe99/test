@@ -10,21 +10,26 @@
         <el-form-item label="密码">
           <el-input v-model="form.password" type="password" show-password placeholder="ops123" />
         </el-form-item>
-        <el-button type="primary" style="width:100%" :loading="loading" @click="onSubmit">登录</el-button>
+        <el-button type="primary" style="width:100%" :loading="loading" @click="onSubmit">本地登录</el-button>
       </el-form>
+      <el-button style="width:100%;margin-top:10px" @click="ssoLogin">企业 SSO 登录</el-button>
+      <p class="hint muted">SSO 模式：{{ sso.mode || '-' }}（oidc 未配 IdP 时走 demo 回调）</p>
       <p class="hint muted">演示账号密码均为 ops123</p>
     </div>
   </div>
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { ssoStatus } from '../api'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 const loading = ref(false)
+const sso = reactive({ mode: 'local', enabled: false })
 const form = reactive({ username: 'sre', password: 'ops123' })
 
 async function onSubmit() {
@@ -36,6 +41,23 @@ async function onSubmit() {
     loading.value = false
   }
 }
+
+function ssoLogin() {
+  window.location.href = '/api/auth/sso/login'
+}
+
+onMounted(async () => {
+  try {
+    const res = await ssoStatus()
+    Object.assign(sso, res.data || {})
+  } catch {}
+  if (route.query.ssoToken) {
+    localStorage.setItem('ops_token', route.query.ssoToken)
+    auth.token = route.query.ssoToken
+    await auth.fetchMe()
+    router.replace('/overview')
+  }
+})
 </script>
 
 <style scoped>

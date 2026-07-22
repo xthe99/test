@@ -38,19 +38,31 @@ public class ReleaseChangeExecutor implements ChangeExecutor {
             boolean rollback = payload.path("rollback").asBoolean(false);
             String revision = payload.path("revision").asText("");
             String previousRevision = payload.path("previousRevision").asText("previous");
+            String strategy = payload.path("strategy").asText("ROLLING");
+            int canaryPercent = payload.path("canaryPercent").asInt(20);
+            boolean canary = payload.path("canary").asBoolean(false) || "CANARY".equalsIgnoreCase(strategy);
             String appName = resolveAppName(ticket);
-            AdapterResult result = rollback
-                    ? argoCdAdapter.rollback(ticket.getEnv(), appName, previousRevision, ticket.getIdempotencyKey())
-                    : argoCdAdapter.sync(ticket.getEnv(), appName, revision, ticket.getIdempotencyKey());
+
+            AdapterResult result;
+            if (rollback) {
+                result = argoCdAdapter.rollback(ticket.getEnv(), appName, previousRevision, ticket.getIdempotencyKey());
+            } else if (canary) {
+                result = argoCdAdapter.sync(ticket.getEnv(), appName, revision, ticket.getIdempotencyKey(), "CANARY", canaryPercent);
+            } else {
+                result = argoCdAdapter.sync(ticket.getEnv(), appName, revision, ticket.getIdempotencyKey(), "ROLLING", 100);
+            }
             if (!result.isSuccess()) {
                 return result;
             }
-            // release guardrail: basic SLI gate
+
             Map<String, Object> sli = prometheusAdapter.serviceSli(ticket.getServiceKey());
             double errorRate = ((Number) sli.getOrDefault("errorRate", 0)).doubleValue();
             double p99 = ((Number) sli.getOrDefault("p99Ms", 0)).doubleValue();
+            // canary uses tighter thresholds
+            double errLimit = canary ? 2.0 : 5.0;
+            double p99Limit = canary ? 800 : 2000;
             boolean failGuard = payload.path("force").asBoolean(false) ? false
-                    : (errorRate > 5.0 || p99 > 2000);
+                    : (errorRate > errLimit || p99 > p99Limit);
             if (failGuard) {
                 argoCdAdapter.rollback(ticket.getEnv(), appName, previousRevision, ticket.getIdempotencyKey() + ":auto-rollback");
                 return AdapterResult.fail("发布护栏失败 errorRate=" + errorRate + " p99=" + p99 + "，已触发回滚", false);

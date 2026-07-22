@@ -9,11 +9,13 @@
         <el-table-column prop="changeType" label="类型" width="120" />
         <el-table-column prop="serviceKey" label="服务" width="140" />
         <el-table-column prop="env" label="环境" width="90" />
+        <el-table-column prop="riskLevel" label="风险" width="80" />
         <el-table-column prop="state" label="状态" width="150" />
         <el-table-column prop="title" label="标题" min-width="180" />
         <el-table-column prop="createdBy" label="创建人" width="100" />
-        <el-table-column label="操作" width="360" fixed="right">
+        <el-table-column label="操作" width="420" fixed="right">
           <template #default="{ row }">
+            <el-button size="small" @click="showRisk(row)">风险</el-button>
             <el-button size="small" @click="act(row, 'submit')" v-if="row.state==='DRAFT'">提交</el-button>
             <el-button size="small" type="success" @click="act(row, 'approve')" v-if="row.state==='PENDING_APPROVAL'">审批</el-button>
             <el-button size="small" type="danger" @click="reject(row)" v-if="row.state==='PENDING_APPROVAL'">驳回</el-button>
@@ -35,7 +37,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { listTickets, ticketAction } from '../api'
+import { listTickets, ticketAction, scoreTicket } from '../api'
 
 const tickets = ref([])
 const current = ref(null)
@@ -57,6 +59,11 @@ async function reject(row) {
 }
 function showDetail(row) {
   current.value = row
+  detailVisible.value = true
+}
+async function showRisk(row) {
+  const res = await scoreTicket(row.id)
+  current.value = res.data
   detailVisible.value = true
 }
 onMounted(load)

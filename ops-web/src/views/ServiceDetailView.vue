@@ -38,6 +38,8 @@
           <el-button @click="loadConfig">刷新</el-button>
           <el-button @click="loadDiff">DEV vs PROD Diff</el-button>
           <el-button @click="loadSnapshots">历史快照</el-button>
+          <el-input-number v-model="grayPercent" :min="1" :max="100" style="width:140px" />
+          <span class="muted">灰度%</span>
           <el-button type="primary" @click="openConfigTicket">提交配置变更</el-button>
         </div>
         <div class="panel">
@@ -83,6 +85,15 @@
       <el-tab-pane label="发版" name="release">
         <div class="panel">
           <el-form label-width="110px" style="max-width:560px">
+            <el-form-item label="策略">
+              <el-radio-group v-model="releaseForm.strategy">
+                <el-radio value="ROLLING">滚动</el-radio>
+                <el-radio value="CANARY">金丝雀</el-radio>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item label="金丝雀%" v-if="releaseForm.strategy==='CANARY'">
+              <el-input-number v-model="releaseForm.canaryPercent" :min="5" :max="50" />
+            </el-form-item>
             <el-form-item label="目标 revision">
               <el-input v-model="releaseForm.revision" placeholder="git sha / tag" />
             </el-form-item>
@@ -187,7 +198,10 @@ const diff = ref(null)
 const instances = reactive({})
 const obs = reactive({})
 const sqlText = ref('UPDATE amp_merchant SET updated_at = NOW() WHERE id = 1;')
+const grayPercent = ref(100)
 const releaseForm = reactive({
+  strategy: 'ROLLING',
+  canaryPercent: 20,
   revision: 'main',
   previousRevision: 'previous',
   rollbackPlan: 'Argo 回滚到 previousRevision'
@@ -254,7 +268,8 @@ async function openConfigTicket() {
       dataId: config.dataId,
       content: config.content,
       namespace: 'amp',
-      group: 'DEFAULT_GROUP'
+      group: 'DEFAULT_GROUP',
+      grayPercent: grayPercent.value
     }
   })
   ElMessage.success('已创建配置工单，请到变更中心推进')
@@ -302,7 +317,10 @@ async function createReleaseTicket() {
     rollbackPlan: releaseForm.rollbackPlan,
     payload: {
       revision: releaseForm.revision,
-      previousRevision: releaseForm.previousRevision
+      previousRevision: releaseForm.previousRevision,
+      strategy: releaseForm.strategy,
+      canary: releaseForm.strategy === 'CANARY',
+      canaryPercent: releaseForm.canaryPercent
     }
   })
   ElMessage.success('已创建发版工单')

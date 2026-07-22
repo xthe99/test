@@ -84,17 +84,27 @@ public class NacosAdapter implements OpsAdapter {
 
     public AdapterResult publish(EnvType env, String namespace, String group, String dataId,
                                  String content, String idempotencyKey) {
+        return publish(env, namespace, group, dataId, content, idempotencyKey, 100, List.of());
+    }
+
+    public AdapterResult publish(EnvType env, String namespace, String group, String dataId,
+                                 String content, String idempotencyKey, int grayPercent, List<String> grayIps) {
         if (idempotencyKey != null && idempotencyDone.contains(idempotencyKey)) {
             ConfigEntry existing = getConfig(env, namespace, group, dataId);
             return AdapterResult.ok(existing == null ? "dup" : String.valueOf(existing.version()),
                     toJson(existing));
         }
         if (isHttp()) {
-            return publishHttp(env, namespace, group, dataId, content, idempotencyKey);
+            return publishHttp(env, namespace, group, dataId, content, idempotencyKey, grayPercent, grayIps);
         }
         ConfigEntry entry = putConfig(env, namespace, group, dataId, content);
         if (idempotencyKey != null) idempotencyDone.add(idempotencyKey);
-        return AdapterResult.ok(String.valueOf(entry.version()), toJson(entry));
+        Map<String, Object> meta = new HashMap<>();
+        meta.put("entry", entry);
+        meta.put("grayPercent", grayPercent);
+        meta.put("grayIps", grayIps == null ? List.of() : grayIps);
+        meta.put("strategy", grayPercent < 100 || (grayIps != null && !grayIps.isEmpty()) ? "GRAY" : "FULL");
+        return AdapterResult.ok(String.valueOf(entry.version()), toJson(meta));
     }
 
     public List<InstanceView> listInstances(EnvType env, String serviceName) {
@@ -179,24 +189,37 @@ public class NacosAdapter implements OpsAdapter {
 
     private AdapterResult publishHttp(EnvType env, String namespace, String group, String dataId,
                                       String content, String idempotencyKey) {
+        return publishHttp(env, namespace, group, dataId, content, idempotencyKey, 100, List.of());
+    }
+
+    private AdapterResult publishHttp(EnvType env, String namespace, String group, String dataId,
+                                      String content, String idempotencyKey, int grayPercent, List<String> grayIps) {
         AdapterCredential cred = credentialStore.get("nacos", env);
         if (!cred.configured()) {
             return AdapterResult.fail("Nacos 凭证未配置: " + env, false);
         }
         try {
+            String form = "dataId=" + encode(dataId) + "&group=" + encode(group)
+                    + "&tenant=" + encode(namespace) + "&content=" + encode(content);
+            if (grayPercent > 0 && grayPercent < 100) {
+                form += "&type=gray&grayPercent=" + grayPercent;
+            }
+            if (grayIps != null && !grayIps.isEmpty()) {
+                form += "&betaIps=" + encode(String.join(",", grayIps));
+            }
             String resp = client(cred).post()
                     .uri("/nacos/v1/cs/configs")
                     .headers(h -> {
                         auth(h, cred);
                         h.set("Content-Type", "application/x-www-form-urlencoded");
                     })
-                    .body("dataId=" + encode(dataId) + "&group=" + encode(group)
-                            + "&tenant=" + encode(namespace) + "&content=" + encode(content))
+                    .body(form)
                     .retrieve()
                     .body(String.class);
             if (idempotencyKey != null) idempotencyDone.add(idempotencyKey);
             long ver = versionSeq.incrementAndGet();
-            return AdapterResult.ok(String.valueOf(ver), "{\"result\":\"" + resp + "\",\"version\":" + ver + "}");
+            return AdapterResult.ok(String.valueOf(ver),
+                    "{\"result\":\"" + resp + "\",\"version\":" + ver + ",\"grayPercent\":" + grayPercent + "}");
         } catch (Exception e) {
             return AdapterResult.fail("Nacos publish failed: " + e.getMessage(), true);
         }

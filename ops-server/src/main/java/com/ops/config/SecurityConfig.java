@@ -31,7 +31,7 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/login", "/actuator/health", "/h2-console/**").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/sso/**", "/actuator/health", "/h2-console/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/alerts/webhook").permitAll()
                         .anyRequest().authenticated()
                 )
