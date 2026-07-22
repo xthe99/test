@@ -61,8 +61,17 @@ npm run dev
 - 同服务同类型执行中互斥
 - 配置发布前后本地快照；执行幂等键 `ticketId:attempt`
 
-## 下一步（P1）
+## 本轮已补齐
 
-- Argo CD 真实发版执行器与发布护栏
-- Alertmanager 规则管理 / 值班升级
-- Vault 凭证与真实 Nacos/Bytebase HTTP Adapter
+- 资源级 RBAC（`ops_resource_grant`）+ 系统页展示
+- 值班表 + 告警/工单通知深链（`ops.portal.base-url`）
+- 配置快照列表与回滚工单
+- 观测深链（Grafana / Trace / Logs）+ 服务审计 Tab
+- 发版工单 + Argo CD Adapter（mock/http）+ SLI 护栏
+- Adapter 按环境凭证（`ops.credentials.adapters.*`），`mode: mock|http`
+
+## 仍未完成（生产前）
+
+- 企业 SSO、真实 Vault、Alertmanager 规则/升级
+- 金丝雀 / 配置灰度 / 自动复盘
+- 与真实 Nacos / Argo / Bytebase 联调（将 `ops.adapters.*.mode` 设为 `http` 并填凭证）
