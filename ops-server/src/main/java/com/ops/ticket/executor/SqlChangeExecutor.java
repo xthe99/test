@@ -29,7 +29,7 @@ public class SqlChangeExecutor implements ChangeExecutor {
         try {
             JsonNode payload = objectMapper.readTree(ticket.getPayloadJson());
             String sql = payload.path("sql").asText("");
-            return bytebaseAdapter.execute(sql, ticket.getIdempotencyKey());
+            return bytebaseAdapter.execute(ticket.getEnv(), sql, ticket.getIdempotencyKey());
         } catch (Exception e) {
             return AdapterResult.fail(e.getMessage(), true);
         }

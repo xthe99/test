@@ -2,12 +2,13 @@ package com.ops.alert.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ops.adapter.notify.NotifyAdapter;
 import com.ops.alert.model.AlertEvent;
 import com.ops.alert.repo.AlertEventRepository;
 import com.ops.audit.service.AuditService;
 import com.ops.auth.service.AuthService;
+import com.ops.cmdb.repo.OpsServiceRepository;
 import com.ops.common.BizException;
+import com.ops.oncall.service.OncallService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,9 +22,10 @@ import java.util.Map;
 public class AlertService {
     private final AlertEventRepository repo;
     private final ObjectMapper objectMapper;
-    private final NotifyAdapter notifyAdapter;
     private final AuditService auditService;
     private final AuthService authService;
+    private final OncallService oncallService;
+    private final OpsServiceRepository serviceRepository;
 
     public List<AlertEvent> listOpen() {
         return repo.findByStatusInOrderByUpdatedAtDesc(List.of("FIRING", "CLAIMED"));
@@ -66,8 +68,10 @@ public class AlertService {
                 }
                 repo.save(event);
                 if ("FIRING".equals(event.getStatus())) {
-                    notifyAdapter.send("im", "告警触发: " + alertName,
-                            "service=" + serviceKey + " severity=" + severity);
+                    String group = serviceRepository.findByServiceKey(serviceKey)
+                            .map(s -> s.getOncallGroup() == null || s.getOncallGroup().isBlank() ? "amp-oncall" : s.getOncallGroup())
+                            .orElse("amp-oncall");
+                    oncallService.notifyGroup(group, "告警触发: " + alertName + " [" + severity + "]", "/alerts");
                 }
             }
         } catch (Exception e) {

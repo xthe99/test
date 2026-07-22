@@ -23,6 +23,7 @@ export const getConfig = (serviceId, env) => http.get('/api/nacos/configs', { pa
 export const diffConfig = (serviceId, leftEnv, rightEnv) =>
   http.get('/api/nacos/configs/diff', { params: { serviceId, leftEnv, rightEnv } })
 export const getInstances = (serviceId, env) => http.get('/api/nacos/instances', { params: { serviceId, env } })
+export const listSnapshots = (serviceId, env) => http.get('/api/config-snapshots', { params: { serviceId, env } })
 
 export const listAlerts = (serviceKey) => http.get('/api/alerts', { params: serviceKey ? { serviceKey } : {} })
 export const claimAlert = (id) => http.post(`/api/alerts/${id}/claim`)
@@ -30,3 +31,8 @@ export const closeAlert = (id, note) => http.post(`/api/alerts/${id}/close`, { n
 
 export const listAudits = (params) => http.get('/api/audits', { params })
 export const getPolicy = () => http.get('/api/policy')
+export const listOncall = () => http.get('/api/oncall')
+export const upsertOncall = (body) => http.post('/api/oncall', body)
+export const listGrants = () => http.get('/api/rbac/grants')
+export const createGrant = (body) => http.post('/api/rbac/grants', body)
+export const getObsLinks = (serviceId, env) => http.get(`/api/observability/${serviceId}/links`, { params: { env } })

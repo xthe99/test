@@ -4,7 +4,9 @@ import com.ops.adapter.nacos.NacosAdapter;
 import com.ops.alert.model.AlertEvent;
 import com.ops.alert.repo.AlertEventRepository;
 import com.ops.auth.model.UserAccount;
+import com.ops.auth.repo.ResourceGrantRepository;
 import com.ops.auth.repo.UserAccountRepository;
+import com.ops.auth.service.RbacService;
 import com.ops.cmdb.model.BindingType;
 import com.ops.cmdb.model.OpsService;
 import com.ops.cmdb.model.ServiceStatus;
@@ -12,6 +14,8 @@ import com.ops.cmdb.repo.OpsServiceRepository;
 import com.ops.cmdb.service.CmdbService;
 import com.ops.common.EnvType;
 import com.ops.common.OpsRole;
+import com.ops.oncall.model.OncallSchedule;
+import com.ops.oncall.repo.OncallScheduleRepository;
 import com.ops.policy.model.ChangeWindow;
 import com.ops.policy.repo.ChangeWindowRepository;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +39,9 @@ public class DemoDataLoader implements CommandLineRunner {
     private final NacosAdapter nacosAdapter;
     private final ChangeWindowRepository windowRepo;
     private final AlertEventRepository alertRepo;
+    private final OncallScheduleRepository oncallRepo;
+    private final RbacService rbacService;
+    private final ResourceGrantRepository grantRepo;
 
     @Override
     public void run(String... args) {
@@ -81,18 +88,17 @@ public class DemoDataLoader implements CommandLineRunner {
                         "{\"project\":\"amp\",\"instance\":\"mysql-" + env.name().toLowerCase() + "\",\"database\":\"amp_merchant\"}");
                 cmdbService.upsertBinding(merchant.getId(), env, BindingType.GRAFANA_UID,
                         "{\"uid\":\"amp-merchant\",\"url\":\"https://grafana.example/d/amp-merchant\"}");
-                if (env == EnvType.PROD) {
-                    cmdbService.upsertBinding(merchant.getId(), env, BindingType.ARGO_APP,
-                            "{\"appName\":\"amp-merchant\",\"project\":\"amp\"}");
-                }
+                cmdbService.upsertBinding(merchant.getId(), env, BindingType.ARGO_APP,
+                        "{\"appName\":\"amp-merchant\",\"project\":\"amp\"}");
                 cmdbService.upsertBinding(gateway.getId(), env, BindingType.NACOS_CONFIG,
                         "{\"namespace\":\"amp\",\"group\":\"DEFAULT_GROUP\",\"dataIds\":[\"amp-gateway.yaml\"]}");
                 cmdbService.upsertBinding(gateway.getId(), env, BindingType.NACOS_NAMING,
                         "{\"namespace\":\"amp\",\"serviceName\":\"amp-gateway\"}");
+                cmdbService.upsertBinding(gateway.getId(), env, BindingType.ARGO_APP,
+                        "{\"appName\":\"amp-gateway\",\"project\":\"amp\"}");
             }
         }
         if (windowRepo.count() == 0) {
-            // wide window for demo usability on weekdays
             for (DayOfWeek d : DayOfWeek.values()) {
                 if (d == DayOfWeek.SATURDAY || d == DayOfWeek.SUNDAY) continue;
                 windowRepo.save(ChangeWindow.builder()
@@ -117,6 +123,27 @@ public class DemoDataLoader implements CommandLineRunner {
                     .startsAt(Instant.now())
                     .updatedAt(Instant.now())
                     .build());
+        }
+        if (oncallRepo.count() == 0) {
+            oncallRepo.save(OncallSchedule.builder()
+                    .groupName("amp-oncall")
+                    .members("sre,admin,dba")
+                    .primaryUser("sre")
+                    .backupUser("admin")
+                    .channel("feishu")
+                    .build());
+        }
+        if (grantRepo.count() == 0) {
+            UserAccount sre = userRepo.findByUsername("sre").orElseThrow();
+            UserAccount dev = userRepo.findByUsername("dev").orElseThrow();
+            UserAccount dba = userRepo.findByUsername("dba").orElseThrow();
+            OpsService merchant = serviceRepo.findByServiceKey("amp-merchant").orElseThrow();
+            rbacService.grant(sre.getId(), "*", null, "APPROVE");
+            rbacService.grant(sre.getId(), "*", null, "WRITE");
+            rbacService.grant(dev.getId(), merchant.getId(), EnvType.DEV, "WRITE");
+            rbacService.grant(dev.getId(), merchant.getId(), EnvType.PROD, "READ");
+            rbacService.grant(dba.getId(), "*", null, "APPROVE");
+            rbacService.grant(dba.getId(), merchant.getId(), null, "WRITE");
         }
     }
 

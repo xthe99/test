@@ -1,6 +1,9 @@
 package com.ops.adapter.nacos;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ops.adapter.AdapterCredential;
+import com.ops.adapter.AdapterCredentialStore;
 import com.ops.adapter.AdapterHealth;
 import com.ops.adapter.AdapterResult;
 import com.ops.adapter.OpsAdapter;
@@ -8,23 +11,29 @@ import com.ops.common.EnvType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * In-memory / mock Nacos adapter for local demo.
- * Replace HTTP calls with real Nacos OpenAPI when endpoints are configured.
+ * Nacos adapter: mode=mock (default) or mode=http with per-env credentials.
  */
 @Component
 @RequiredArgsConstructor
 public class NacosAdapter implements OpsAdapter {
     private final ObjectMapper objectMapper;
+    private final AdapterCredentialStore credentialStore;
+    private final RestClient.Builder restClientBuilder;
 
     @Value("${ops.adapters.nacos.enabled:true}")
     private boolean enabled;
+
+    @Value("${ops.adapters.nacos.mode:mock}")
+    private String mode;
 
     private final Map<String, ConfigEntry> configs = new ConcurrentHashMap<>();
     private final Map<String, List<InstanceView>> instances = new ConcurrentHashMap<>();
@@ -38,7 +47,14 @@ public class NacosAdapter implements OpsAdapter {
 
     @Override
     public AdapterHealth health() {
-        return new AdapterHealth(name(), enabled, enabled ? "mock-ready" : "disabled");
+        if (!enabled) {
+            return new AdapterHealth(name(), false, "disabled");
+        }
+        if (isHttp()) {
+            boolean any = credentialStore.configuredEnvs("nacos").values().stream().anyMatch(Boolean::booleanValue);
+            return new AdapterHealth(name(), any, any ? "http-mode" : "http-mode-no-cred");
+        }
+        return new AdapterHealth(name(), true, "mock-ready");
     }
 
     public synchronized void seedDemoData() {
@@ -60,15 +76,21 @@ public class NacosAdapter implements OpsAdapter {
     }
 
     public ConfigEntry getConfig(EnvType env, String namespace, String group, String dataId) {
+        if (isHttp()) {
+            return getConfigHttp(env, namespace, group, dataId);
+        }
         return configs.get(configKey(env, namespace, group, dataId));
     }
 
     public AdapterResult publish(EnvType env, String namespace, String group, String dataId,
                                  String content, String idempotencyKey) {
         if (idempotencyKey != null && idempotencyDone.contains(idempotencyKey)) {
-            ConfigEntry existing = configs.get(configKey(env, namespace, group, dataId));
+            ConfigEntry existing = getConfig(env, namespace, group, dataId);
             return AdapterResult.ok(existing == null ? "dup" : String.valueOf(existing.version()),
                     toJson(existing));
+        }
+        if (isHttp()) {
+            return publishHttp(env, namespace, group, dataId, content, idempotencyKey);
         }
         ConfigEntry entry = putConfig(env, namespace, group, dataId, content);
         if (idempotencyKey != null) idempotencyDone.add(idempotencyKey);
@@ -76,6 +98,9 @@ public class NacosAdapter implements OpsAdapter {
     }
 
     public List<InstanceView> listInstances(EnvType env, String serviceName) {
+        if (isHttp()) {
+            return listInstancesHttp(env, serviceName);
+        }
         return instances.getOrDefault(key(env, serviceName), List.of());
     }
 
@@ -106,6 +131,9 @@ public class NacosAdapter implements OpsAdapter {
         if (idempotencyKey != null && idempotencyDone.contains(idempotencyKey)) {
             return AdapterResult.ok("dup", "{\"idempotent\":true}");
         }
+        if (isHttp()) {
+            return setInstanceEnabledHttp(env, serviceName, ip, port, enabledFlag, idempotencyKey);
+        }
         String k = key(env, serviceName);
         List<InstanceView> list = new ArrayList<>(instances.getOrDefault(k, List.of()));
         boolean found = false;
@@ -124,6 +152,122 @@ public class NacosAdapter implements OpsAdapter {
         instances.put(k, updated);
         if (idempotencyKey != null) idempotencyDone.add(idempotencyKey);
         return AdapterResult.ok(ip + ":" + port, toJson(updated));
+    }
+
+    private boolean isHttp() {
+        return "http".equalsIgnoreCase(mode);
+    }
+
+    private ConfigEntry getConfigHttp(EnvType env, String namespace, String group, String dataId) {
+        AdapterCredential cred = credentialStore.requireConfigured("nacos", env);
+        try {
+            String body = client(cred).get()
+                    .uri(uriBuilder -> uriBuilder.path("/nacos/v1/cs/configs")
+                            .queryParam("dataId", dataId)
+                            .queryParam("group", group)
+                            .queryParam("tenant", namespace)
+                            .build())
+                    .headers(h -> auth(h, cred))
+                    .retrieve()
+                    .body(String.class);
+            long ver = versionSeq.incrementAndGet();
+            return new ConfigEntry(env, namespace, group, dataId, body == null ? "" : body, ver, Instant.now());
+        } catch (Exception e) {
+            throw new IllegalStateException("Nacos getConfig failed @ " + env + ": " + e.getMessage(), e);
+        }
+    }
+
+    private AdapterResult publishHttp(EnvType env, String namespace, String group, String dataId,
+                                      String content, String idempotencyKey) {
+        AdapterCredential cred = credentialStore.get("nacos", env);
+        if (!cred.configured()) {
+            return AdapterResult.fail("Nacos 凭证未配置: " + env, false);
+        }
+        try {
+            String resp = client(cred).post()
+                    .uri("/nacos/v1/cs/configs")
+                    .headers(h -> {
+                        auth(h, cred);
+                        h.set("Content-Type", "application/x-www-form-urlencoded");
+                    })
+                    .body("dataId=" + encode(dataId) + "&group=" + encode(group)
+                            + "&tenant=" + encode(namespace) + "&content=" + encode(content))
+                    .retrieve()
+                    .body(String.class);
+            if (idempotencyKey != null) idempotencyDone.add(idempotencyKey);
+            long ver = versionSeq.incrementAndGet();
+            return AdapterResult.ok(String.valueOf(ver), "{\"result\":\"" + resp + "\",\"version\":" + ver + "}");
+        } catch (Exception e) {
+            return AdapterResult.fail("Nacos publish failed: " + e.getMessage(), true);
+        }
+    }
+
+    private List<InstanceView> listInstancesHttp(EnvType env, String serviceName) {
+        AdapterCredential cred = credentialStore.requireConfigured("nacos", env);
+        try {
+            String json = client(cred).get()
+                    .uri(uriBuilder -> uriBuilder.path("/nacos/v1/ns/instance/list")
+                            .queryParam("serviceName", serviceName)
+                            .queryParam("namespaceId", cred.getNamespace())
+                            .build())
+                    .headers(h -> auth(h, cred))
+                    .retrieve()
+                    .body(String.class);
+            JsonNode root = objectMapper.readTree(json == null ? "{}" : json);
+            List<InstanceView> list = new ArrayList<>();
+            for (JsonNode host : root.path("hosts")) {
+                list.add(new InstanceView(
+                        host.path("ip").asText(),
+                        host.path("port").asInt(),
+                        host.path("healthy").asBoolean(true),
+                        Map.of("env", env.name().toLowerCase())
+                ));
+            }
+            return list;
+        } catch (Exception e) {
+            throw new IllegalStateException("Nacos listInstances failed @ " + env + ": " + e.getMessage(), e);
+        }
+    }
+
+    private AdapterResult setInstanceEnabledHttp(EnvType env, String serviceName, String ip, int port,
+                                                 boolean enabledFlag, String idempotencyKey) {
+        AdapterCredential cred = credentialStore.get("nacos", env);
+        if (!cred.configured()) {
+            return AdapterResult.fail("Nacos 凭证未配置: " + env, false);
+        }
+        try {
+            client(cred).put()
+                    .uri(uriBuilder -> uriBuilder.path("/nacos/v1/ns/instance")
+                            .queryParam("serviceName", serviceName)
+                            .queryParam("ip", ip)
+                            .queryParam("port", port)
+                            .queryParam("enabled", enabledFlag)
+                            .queryParam("namespaceId", cred.getNamespace())
+                            .build())
+                    .headers(h -> auth(h, cred))
+                    .retrieve()
+                    .toBodilessEntity();
+            if (idempotencyKey != null) idempotencyDone.add(idempotencyKey);
+            return AdapterResult.ok(ip + ":" + port, "{\"enabled\":" + enabledFlag + "}");
+        } catch (Exception e) {
+            return AdapterResult.fail("Nacos instance update failed: " + e.getMessage(), true);
+        }
+    }
+
+    private RestClient client(AdapterCredential cred) {
+        return restClientBuilder.baseUrl(cred.getBaseUrl()).build();
+    }
+
+    private void auth(org.springframework.http.HttpHeaders h, AdapterCredential cred) {
+        if (cred.getToken() != null && !cred.getToken().isBlank()) {
+            h.setBearerAuth(cred.getToken());
+        } else if (cred.getUsername() != null && !cred.getUsername().isBlank()) {
+            h.setBasicAuth(cred.getUsername(), cred.getPassword() == null ? "" : cred.getPassword());
+        }
+    }
+
+    private String encode(String v) {
+        return java.net.URLEncoder.encode(v == null ? "" : v, StandardCharsets.UTF_8);
     }
 
     private ConfigEntry putConfig(EnvType env, String namespace, String group, String dataId, String content) {

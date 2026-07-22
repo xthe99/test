@@ -6,6 +6,7 @@ import com.ops.adapter.bytebase.BytebaseAdapter;
 import com.ops.adapter.notify.NotifyAdapter;
 import com.ops.audit.service.AuditService;
 import com.ops.auth.service.AuthService;
+import com.ops.auth.service.RbacService;
 import com.ops.cmdb.model.BindingType;
 import com.ops.cmdb.model.OpsService;
 import com.ops.cmdb.model.ServiceStatus;
@@ -13,6 +14,7 @@ import com.ops.cmdb.service.CmdbService;
 import com.ops.common.BizException;
 import com.ops.common.EnvType;
 import com.ops.common.OpsRole;
+import com.ops.oncall.service.OncallService;
 import com.ops.policy.service.PolicyService;
 import com.ops.ticket.executor.ExecutorRouter;
 import com.ops.ticket.model.*;
@@ -42,6 +44,8 @@ public class TicketService {
     private final ExecutorRouter executorRouter;
     private final BytebaseAdapter bytebaseAdapter;
     private final NotifyAdapter notifyAdapter;
+    private final RbacService rbacService;
+    private final OncallService oncallService;
     private final ObjectMapper objectMapper;
 
     private final AtomicInteger seq = new AtomicInteger(1);
@@ -67,6 +71,7 @@ public class TicketService {
         }
         ChangeType type = ChangeType.valueOf(str(body.get("changeType")));
         EnvType env = EnvType.valueOf(str(body.get("env")));
+        rbacService.assertCanWrite(serviceId, env);
 
         // prod write path requires binding for relevant types
         if (env == EnvType.PROD) {
@@ -131,7 +136,9 @@ public class TicketService {
         stateMachine.assertTransition(t.getState(), TicketState.PENDING_APPROVAL);
         t.setState(TicketState.PENDING_APPROVAL);
         ChangeTicket saved = ticketRepo.save(t);
-        notifyAdapter.send("im", "待审批工单", saved.getTicketNo() + " " + saved.getTitle());
+        OpsService svc = cmdbService.get(saved.getServiceId());
+        String group = svc.getOncallGroup() == null || svc.getOncallGroup().isBlank() ? "amp-oncall" : svc.getOncallGroup();
+        oncallService.notifyGroup(group, "待审批工单 " + saved.getTicketNo(), "/tickets");
         auditService.record("TICKET_SUBMIT", "TICKET", saved.getId(), saved.getId(), null, saved.getState().name(), "SUCCESS");
         return saved;
     }
@@ -140,6 +147,7 @@ public class TicketService {
     public ChangeTicket approve(String id) {
         ChangeTicket t = get(id);
         assertApprover(t);
+        rbacService.assertCanApprove(t.getServiceId(), t.getEnv());
         stateMachine.assertTransition(t.getState(), TicketState.APPROVED);
         t.setState(TicketState.APPROVED);
         t.setApprover(authService.currentUser().getUsername());
@@ -195,6 +203,7 @@ public class TicketService {
         }
         policyService.assertMutex(t.getServiceId(), t.getEnv(), t.getChangeType(), t.getId());
         policyService.assertProdWriteAllowed(t.getEnv());
+        rbacService.assertCanWrite(t.getServiceId(), t.getEnv());
 
         t.setExecutionAttempt(t.getExecutionAttempt() + 1);
         t.setIdempotencyKey(t.getId() + ":" + t.getExecutionAttempt());

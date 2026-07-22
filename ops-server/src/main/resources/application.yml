@@ -37,9 +37,48 @@ ops:
   jwt:
     secret: "ops-console-dev-secret-change-me-32bytes!!"
     expire-seconds: 86400
+  portal:
+    base-url: http://localhost:5173
+  observability:
+    grafana-base: https://grafana.example
+    trace-base: https://skywalking.example
+    log-base: https://loki.example
   adapters:
     nacos:
       enabled: true
+      mode: mock   # mock | http
+    bytebase:
+      mode: mock   # mock | http
+    argocd:
+      mode: mock   # mock | http
+  # Vault-like per-env credentials (leave base-url empty in mock mode)
+  credentials:
+    adapters:
+      nacos:
+        DEV:
+          base-url: ${OPS_NACOS_DEV_URL:}
+          username: ${OPS_NACOS_DEV_USER:}
+          password: ${OPS_NACOS_DEV_PASSWORD:}
+          namespace: amp
+        PROD:
+          base-url: ${OPS_NACOS_PROD_URL:}
+          username: ${OPS_NACOS_PROD_USER:}
+          password: ${OPS_NACOS_PROD_PASSWORD:}
+          namespace: amp
+      bytebase:
+        DEV:
+          base-url: ${OPS_BYTEBASE_DEV_URL:}
+          token: ${OPS_BYTEBASE_DEV_TOKEN:}
+        PROD:
+          base-url: ${OPS_BYTEBASE_PROD_URL:}
+          token: ${OPS_BYTEBASE_PROD_TOKEN:}
+      argocd:
+        DEV:
+          base-url: ${OPS_ARGO_DEV_URL:}
+          token: ${OPS_ARGO_DEV_TOKEN:}
+        PROD:
+          base-url: ${OPS_ARGO_PROD_URL:}
+          token: ${OPS_ARGO_PROD_TOKEN:}
 
 logging:
   level:

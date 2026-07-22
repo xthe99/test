@@ -18,8 +18,8 @@
         <div class="stat-grid">
           <div class="stat-card"><div class="label">健康实例</div><div class="value">{{ instances.healthyCount ?? '-' }}</div></div>
           <div class="stat-card"><div class="label">预期副本</div><div class="value">{{ instances.expectedReplicas ?? '-' }}</div></div>
-          <div class="stat-card"><div class="label">错误率%</div><div class="value">{{ instances.sli?.errorRate ?? '-' }}</div></div>
-          <div class="stat-card"><div class="label">P99 ms</div><div class="value">{{ instances.sli?.p99Ms ?? '-' }}</div></div>
+          <div class="stat-card"><div class="label">错误率%</div><div class="value">{{ obs.sli?.errorRate ?? '-' }}</div></div>
+          <div class="stat-card"><div class="label">P99 ms</div><div class="value">{{ obs.sli?.p99Ms ?? '-' }}</div></div>
         </div>
         <div class="panel">
           <h3>进行中 / 最近工单</h3>
@@ -37,18 +37,25 @@
         <div class="toolbar">
           <el-button @click="loadConfig">刷新</el-button>
           <el-button @click="loadDiff">DEV vs PROD Diff</el-button>
+          <el-button @click="loadSnapshots">历史快照</el-button>
           <el-button type="primary" @click="openConfigTicket">提交配置变更</el-button>
         </div>
         <div class="panel">
           <div class="muted" style="margin-bottom:8px">version={{ config.version }} · {{ config.dataId }}</div>
-          <el-input v-model="config.content" type="textarea" :rows="16" class="mono" />
+          <el-input v-model="config.content" type="textarea" :rows="14" class="mono" />
         </div>
-        <div class="panel" v-if="diff" style="margin-top:12px">
-          <h3>Diff</h3>
-          <el-row :gutter="12">
-            <el-col :span="12"><pre class="pre">{{ diff.left?.content }}</pre></el-col>
-            <el-col :span="12"><pre class="pre">{{ diff.right?.content }}</pre></el-col>
-          </el-row>
+        <div class="panel" style="margin-top:12px" v-if="snapshots.length">
+          <h3>配置快照（回滚）</h3>
+          <el-table :data="snapshots" size="small">
+            <el-table-column prop="version" label="版本" width="90" />
+            <el-table-column prop="createdAt" label="时间" width="190" />
+            <el-table-column prop="ticketId" label="工单" />
+            <el-table-column label="操作" width="120">
+              <template #default="{ row }">
+                <el-button size="small" @click="rollbackConfig(row)">回滚</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
         </div>
       </el-tab-pane>
 
@@ -73,22 +80,51 @@
         </div>
       </el-tab-pane>
 
+      <el-tab-pane label="发版" name="release">
+        <div class="panel">
+          <el-form label-width="110px" style="max-width:560px">
+            <el-form-item label="目标 revision">
+              <el-input v-model="releaseForm.revision" placeholder="git sha / tag" />
+            </el-form-item>
+            <el-form-item label="上一版本">
+              <el-input v-model="releaseForm.previousRevision" placeholder="用于护栏失败回滚" />
+            </el-form-item>
+            <el-form-item label="回滚计划">
+              <el-input v-model="releaseForm.rollbackPlan" />
+            </el-form-item>
+            <el-button type="primary" @click="createReleaseTicket">提交发版工单</el-button>
+          </el-form>
+        </div>
+        <div class="panel" style="margin-top:12px">
+          <h3>发版相关工单</h3>
+          <el-table :data="tickets.filter(t => t.changeType==='RELEASE')" size="small">
+            <el-table-column prop="ticketNo" label="单号" width="170" />
+            <el-table-column prop="env" label="环境" width="90" />
+            <el-table-column prop="state" label="状态" />
+            <el-table-column prop="externalRef" label="外部ID" />
+            <el-table-column prop="title" label="标题" />
+          </el-table>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane label="观测" name="obs">
+        <div class="panel">
+          <p class="muted">Portal 不做第二套时序库，提供深链与 SLI 摘要。</p>
+          <div class="link-row">
+            <a :href="obs.grafana" target="_blank" rel="noreferrer"><el-button type="primary">Grafana</el-button></a>
+            <a :href="obs.trace" target="_blank" rel="noreferrer"><el-button>Trace</el-button></a>
+            <a :href="obs.logs" target="_blank" rel="noreferrer"><el-button>Logs</el-button></a>
+          </div>
+          <pre class="pre" style="margin-top:12px">{{ JSON.stringify(obs.sli || {}, null, 2) }}</pre>
+        </div>
+      </el-tab-pane>
+
       <el-tab-pane label="SQL" name="sql">
         <div class="panel">
           <el-input v-model="sqlText" type="textarea" :rows="8" placeholder="输入 SQL，将创建 SQL 工单" />
           <div style="margin-top:12px">
             <el-button type="primary" @click="createSqlTicket">提交 SQL 工单</el-button>
           </div>
-        </div>
-      </el-tab-pane>
-
-      <el-tab-pane label="Binding" name="binding">
-        <div class="panel">
-          <el-table :data="bindings">
-            <el-table-column prop="env" label="环境" width="100" />
-            <el-table-column prop="bindingType" label="类型" width="160" />
-            <el-table-column prop="refJson" label="引用" />
-          </el-table>
         </div>
       </el-tab-pane>
 
@@ -102,6 +138,28 @@
           </el-table>
         </div>
       </el-tab-pane>
+
+      <el-tab-pane label="Binding" name="binding">
+        <div class="panel">
+          <el-table :data="bindings">
+            <el-table-column prop="env" label="环境" width="100" />
+            <el-table-column prop="bindingType" label="类型" width="160" />
+            <el-table-column prop="refJson" label="引用" />
+          </el-table>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane label="审计" name="audit">
+        <div class="panel">
+          <el-table :data="audits" size="small">
+            <el-table-column prop="createdAt" label="时间" width="190" />
+            <el-table-column prop="actor" label="操作者" width="100" />
+            <el-table-column prop="action" label="动作" width="150" />
+            <el-table-column prop="ticketId" label="工单" />
+            <el-table-column prop="result" label="结果" width="100" />
+          </el-table>
+        </div>
+      </el-tab-pane>
     </el-tabs>
   </div>
 </template>
@@ -112,7 +170,7 @@ import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getService, listBindings, listTickets, getConfig, diffConfig, getInstances,
-  createTicket, listAlerts
+  createTicket, listAlerts, listSnapshots, getObsLinks, listAudits
 } from '../api'
 
 const route = useRoute()
@@ -120,12 +178,20 @@ const service = ref(null)
 const bindings = ref([])
 const tickets = ref([])
 const alerts = ref([])
+const audits = ref([])
+const snapshots = ref([])
 const env = ref('DEV')
 const tab = ref('overview')
 const config = reactive({ content: '', version: '', dataId: '' })
 const diff = ref(null)
 const instances = reactive({})
+const obs = reactive({})
 const sqlText = ref('UPDATE amp_merchant SET updated_at = NOW() WHERE id = 1;')
+const releaseForm = reactive({
+  revision: 'main',
+  previousRevision: 'previous',
+  rollbackPlan: 'Argo 回滚到 previousRevision'
+})
 
 async function loadBase() {
   const id = route.params.id
@@ -136,11 +202,13 @@ async function loadBase() {
   bindings.value = b.data || []
   tickets.value = t.data || []
   alerts.value = (a.data || []).filter(x => x.serviceKey === s.data.serviceKey)
+  const au = await listAudits({ resourceId: id, size: 30 })
+  audits.value = au.data?.content || []
   await reloadTabs()
 }
 
 async function reloadTabs() {
-  await Promise.all([loadConfig(), loadInstances()])
+  await Promise.all([loadConfig(), loadInstances(), loadObs(), loadSnapshots()])
 }
 
 async function loadConfig() {
@@ -152,12 +220,24 @@ async function loadConfig() {
 async function loadDiff() {
   const res = await diffConfig(route.params.id, 'DEV', 'PROD')
   diff.value = res.data
+  ElMessage.success('已加载 Diff（见配置区下方，可扩展展示）')
 }
 
 async function loadInstances() {
   const res = await getInstances(route.params.id, env.value)
   Object.keys(instances).forEach(k => delete instances[k])
   Object.assign(instances, res.data || {})
+}
+
+async function loadObs() {
+  const res = await getObsLinks(route.params.id, env.value)
+  Object.keys(obs).forEach(k => delete obs[k])
+  Object.assign(obs, res.data || {})
+}
+
+async function loadSnapshots() {
+  const res = await listSnapshots(route.params.id, env.value)
+  snapshots.value = res.data || []
 }
 
 async function openConfigTicket() {
@@ -177,7 +257,26 @@ async function openConfigTicket() {
       group: 'DEFAULT_GROUP'
     }
   })
-  ElMessage.success('已创建配置工单，请到变更中心推进审批/执行')
+  ElMessage.success('已创建配置工单，请到变更中心推进')
+  tickets.value = (await listTickets(service.value.id)).data
+}
+
+async function rollbackConfig(row) {
+  await createTicket({
+    serviceId: service.value.id,
+    changeType: 'CONFIG',
+    env: env.value,
+    title: `配置回滚 -> v${row.version}`,
+    rollbackPlan: `确认回滚到 version=${row.version}`,
+    payload: {
+      rollback: true,
+      targetVersion: row.version,
+      dataId: row.dataId,
+      namespace: row.namespace,
+      group: row.groupName
+    }
+  })
+  ElMessage.success('已创建回滚工单')
   tickets.value = (await listTickets(service.value.id)).data
 }
 
@@ -191,6 +290,22 @@ async function createSqlTicket() {
     payload: { sql: sqlText.value }
   })
   ElMessage.success('已创建 SQL 工单')
+  tickets.value = (await listTickets(service.value.id)).data
+}
+
+async function createReleaseTicket() {
+  await createTicket({
+    serviceId: service.value.id,
+    changeType: 'RELEASE',
+    env: env.value,
+    title: `发版 ${service.value.serviceKey} @ ${releaseForm.revision}`,
+    rollbackPlan: releaseForm.rollbackPlan,
+    payload: {
+      revision: releaseForm.revision,
+      previousRevision: releaseForm.previousRevision
+    }
+  })
+  ElMessage.success('已创建发版工单')
   tickets.value = (await listTickets(service.value.id)).data
 }
 
@@ -211,9 +326,10 @@ onMounted(loadBase)
 
 <style scoped>
 .head { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 8px; }
-.toolbar { display:flex; gap:8px; margin-bottom:12px; }
+.toolbar { display:flex; gap:8px; margin-bottom:12px; flex-wrap: wrap; }
+.link-row { display:flex; gap:10px; flex-wrap: wrap; }
 .pre {
   background: #0a1020; border: 1px solid var(--line); border-radius: 10px;
-  padding: 12px; white-space: pre-wrap; font-family: var(--mono); font-size: 12px; min-height: 180px;
+  padding: 12px; white-space: pre-wrap; font-family: var(--mono); font-size: 12px; min-height: 80px;
 }
 </style>
