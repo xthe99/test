@@ -1,0 +1,16 @@
+# java
+ops-server/target/
+ops-server/data/
+*.class
+*.jar
+*.log
+
+# node
+ops-web/node_modules/
+ops-web/dist/
+
+# ide
+.idea/
+*.iml
+.vscode/
+.DS_Store
