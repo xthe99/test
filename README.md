@@ -12,10 +12,17 @@
 ## 结构
 
 ```text
-ops-server/   Java 21 + Spring Boot 3.4
-ops-web/      Vue3 + Vite + Element Plus
+ops-server/                 Java 21 + Spring Boot 3.4（按限界上下文分包）
+  auth/ adapter/ alert/ audit/ cmdb/ ticket/ policy/ oncall/
+  vault/ observability/ overview/ common/ config/
+ops-web/                    Vue3 + Vite + Element Plus
+  api/                      按域拆分（auth/services/tickets/alerts/system）
+  views/{overview,services,tickets,alerts,audits,system,auth}/
+  composables/
 docs/ops-console/
 ```
+
+本地演示数据由 `ops.demo.enabled`（默认 true）控制；生产请设 `OPS_DEMO_ENABLED=false`。
 
 ## 快速启动
 

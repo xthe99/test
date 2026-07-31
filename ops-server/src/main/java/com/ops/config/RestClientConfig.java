@@ -1,4 +1,4 @@
-package com.ops.adapter;
+package com.ops.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

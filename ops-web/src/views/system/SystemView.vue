@@ -58,7 +58,7 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
-import { getPolicy, listOncall, listGrants } from '../api'
+import { getPolicy, listOncall, listGrants } from '../../api'
 
 const policy = reactive({ windows: [], freezes: [] })
 const oncall = ref([])

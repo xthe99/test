@@ -8,6 +8,7 @@ import com.ops.adapter.AdapterHealth;
 import com.ops.adapter.AdapterResult;
 import com.ops.adapter.OpsAdapter;
 import com.ops.common.EnvType;
+import com.ops.common.Jsons;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -28,6 +29,7 @@ public class NacosAdapter implements OpsAdapter {
     private final ObjectMapper objectMapper;
     private final AdapterCredentialStore credentialStore;
     private final RestClient.Builder restClientBuilder;
+    private final Jsons jsons;
 
     @Value("${ops.adapters.nacos.enabled:true}")
     private boolean enabled;
@@ -92,7 +94,7 @@ public class NacosAdapter implements OpsAdapter {
         if (idempotencyKey != null && idempotencyDone.contains(idempotencyKey)) {
             ConfigEntry existing = getConfig(env, namespace, group, dataId);
             return AdapterResult.ok(existing == null ? "dup" : String.valueOf(existing.version()),
-                    toJson(existing));
+                    jsons.toJson(existing));
         }
         if (isHttp()) {
             return publishHttp(env, namespace, group, dataId, content, idempotencyKey, grayPercent, grayIps);
@@ -104,7 +106,7 @@ public class NacosAdapter implements OpsAdapter {
         meta.put("grayPercent", grayPercent);
         meta.put("grayIps", grayIps == null ? List.of() : grayIps);
         meta.put("strategy", grayPercent < 100 || (grayIps != null && !grayIps.isEmpty()) ? "GRAY" : "FULL");
-        return AdapterResult.ok(String.valueOf(entry.version()), toJson(meta));
+        return AdapterResult.ok(String.valueOf(entry.version()), jsons.toJson(meta));
     }
 
     public List<InstanceView> listInstances(EnvType env, String serviceName) {
@@ -161,7 +163,7 @@ public class NacosAdapter implements OpsAdapter {
         }
         instances.put(k, updated);
         if (idempotencyKey != null) idempotencyDone.add(idempotencyKey);
-        return AdapterResult.ok(ip + ":" + port, toJson(updated));
+        return AdapterResult.ok(ip + ":" + port, jsons.toJson(updated));
     }
 
     private boolean isHttp() {
@@ -306,14 +308,6 @@ public class NacosAdapter implements OpsAdapter {
 
     private String key(EnvType env, String serviceName) {
         return env.name() + "|" + serviceName;
-    }
-
-    private String toJson(Object o) {
-        try {
-            return objectMapper.writeValueAsString(o);
-        } catch (Exception e) {
-            return String.valueOf(o);
-        }
     }
 
     public record ConfigEntry(EnvType env, String namespace, String group, String dataId,

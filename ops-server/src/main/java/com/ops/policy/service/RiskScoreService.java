@@ -1,4 +1,4 @@
-package com.ops.risk;
+package com.ops.policy.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

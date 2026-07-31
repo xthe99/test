@@ -28,7 +28,7 @@
 
 <script setup>
 import { onMounted, reactive } from 'vue'
-import { getOverview } from '../api'
+import { getOverview } from '../../api'
 
 const data = reactive({})
 onMounted(async () => {

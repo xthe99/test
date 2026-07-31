@@ -1,8 +1,9 @@
-package com.ops.observability;
+package com.ops.observability.web;
 
 import com.ops.auth.service.RbacService;
 import com.ops.common.ApiResponse;
 import com.ops.common.EnvType;
+import com.ops.observability.service.ObservabilityService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 

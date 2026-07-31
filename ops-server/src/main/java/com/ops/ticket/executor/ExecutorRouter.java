@@ -18,20 +18,6 @@ public class ExecutorRouter {
         for (ChangeExecutor e : executors) {
             map.put(e.supportType(), e);
         }
-        ChangeExecutor placeholder = new ChangeExecutor() {
-            @Override
-            public ChangeType supportType() {
-                return ChangeType.RELEASE;
-            }
-
-            @Override
-            public AdapterResult execute(ChangeTicket ticket) {
-                return AdapterResult.ok("pending-p1", "{\"message\":\"P1 feature: " + ticket.getChangeType() + "\"}");
-            }
-        };
-        map.putIfAbsent(ChangeType.RELEASE, placeholder);
-        map.putIfAbsent(ChangeType.ALERT_SILENCE, placeholder);
-        map.putIfAbsent(ChangeType.ALERT_RULE, placeholder);
     }
 
     public AdapterResult execute(ChangeTicket ticket) {

@@ -34,6 +34,9 @@ management:
       show-details: when_authorized
 
 ops:
+  demo:
+    # 本地/演示默认开启；生产务必 OPS_DEMO_ENABLED=false
+    enabled: ${OPS_DEMO_ENABLED:true}
   jwt:
     secret: "ops-console-dev-secret-change-me-32bytes!!"
     expire-seconds: 86400

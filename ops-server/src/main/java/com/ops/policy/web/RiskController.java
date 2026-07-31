@@ -1,6 +1,7 @@
-package com.ops.risk;
+package com.ops.policy.web;
 
 import com.ops.common.ApiResponse;
+import com.ops.policy.service.RiskScoreService;
 import com.ops.ticket.service.TicketService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;

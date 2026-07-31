@@ -13,10 +13,11 @@ import com.ops.cmdb.model.ServiceStatus;
 import com.ops.cmdb.service.CmdbService;
 import com.ops.common.BizException;
 import com.ops.common.EnvType;
+import com.ops.common.Jsons;
 import com.ops.common.OpsRole;
 import com.ops.oncall.service.OncallService;
 import com.ops.policy.service.PolicyService;
-import com.ops.risk.RiskScoreService;
+import com.ops.policy.service.RiskScoreService;
 import com.ops.ticket.executor.ExecutorRouter;
 import com.ops.ticket.model.*;
 import com.ops.ticket.repo.ChangeTicketRepository;
@@ -49,6 +50,7 @@ public class TicketService {
     private final OncallService oncallService;
     private final RiskScoreService riskScoreService;
     private final ObjectMapper objectMapper;
+    private final Jsons jsons;
 
     private final AtomicInteger seq = new AtomicInteger(1);
 
@@ -82,7 +84,7 @@ public class TicketService {
 
         String payload = body.get("payload") instanceof String
                 ? body.get("payload").toString()
-                : toJson(body.getOrDefault("payload", Map.of()));
+                : jsons.toJson(body.getOrDefault("payload", Map.of()));
 
         if (type == ChangeType.SQL) {
             try {
@@ -131,7 +133,7 @@ public class TicketService {
         Map<String, Object> risk = riskScoreService.score(saved);
         saved.setRiskLevel(RiskLevel.valueOf(risk.get("level").toString()));
         saved = ticketRepo.save(saved);
-        auditService.record("TICKET_CREATE", "TICKET", saved.getId(), saved.getId(), null, toJson(saved), "SUCCESS");
+        auditService.record("TICKET_CREATE", "TICKET", saved.getId(), saved.getId(), null, jsons.toJson(saved), "SUCCESS");
         return saved;
     }
 
@@ -300,11 +302,4 @@ public class TicketService {
         return o == null ? "" : o.toString();
     }
 
-    private String toJson(Object o) {
-        try {
-            return objectMapper.writeValueAsString(o);
-        } catch (Exception e) {
-            return String.valueOf(o);
-        }
-    }
 }

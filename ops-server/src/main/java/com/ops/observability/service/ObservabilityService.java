@@ -1,4 +1,4 @@
-package com.ops.observability;
+package com.ops.observability.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

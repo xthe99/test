@@ -24,7 +24,7 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
-import { listAudits } from '../api'
+import { listAudits } from '../../api'
 
 const rows = ref([])
 const actor = ref('')

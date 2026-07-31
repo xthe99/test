@@ -68,7 +68,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   listAlerts, claimAlert, closeAlert, listSilences, createSilence, expireSilence,
   createPostmortem, alertRulesLink
-} from '../api'
+} from '../../api'
 
 const alerts = ref([])
 const silences = ref([])

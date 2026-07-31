@@ -22,8 +22,8 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAuthStore } from '../stores/auth'
-import { ssoStatus } from '../api'
+import { useAuthStore } from '../../stores/auth'
+import { ssoStatus } from '../../api'
 
 const router = useRouter()
 const route = useRoute()

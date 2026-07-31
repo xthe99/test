@@ -61,7 +61,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { listServices, createService, discoverCandidates, importCandidate } from '../api'
+import { listServices, createService, discoverCandidates, importCandidate } from '../../api'
 
 const router = useRouter()
 const services = ref([])

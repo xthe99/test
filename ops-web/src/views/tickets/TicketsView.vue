@@ -37,7 +37,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { listTickets, ticketAction, scoreTicket } from '../api'
+import { listTickets, ticketAction, scoreTicket } from '../../api'
 
 const tickets = ref([])
 const current = ref(null)

@@ -1,6 +1,5 @@
 package com.ops.cmdb.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ops.adapter.nacos.NacosAdapter;
 import com.ops.audit.service.AuditService;
 import com.ops.cmdb.model.*;
@@ -8,6 +7,7 @@ import com.ops.cmdb.repo.OpsServiceRepository;
 import com.ops.cmdb.repo.ServiceBindingRepository;
 import com.ops.common.BizException;
 import com.ops.common.EnvType;
+import com.ops.common.Jsons;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +21,7 @@ public class CmdbService {
     private final ServiceBindingRepository bindingRepo;
     private final AuditService auditService;
     private final NacosAdapter nacosAdapter;
-    private final ObjectMapper objectMapper;
+    private final Jsons jsons;
 
     public List<OpsService> list() {
         return serviceRepo.findAll();
@@ -54,14 +54,14 @@ public class CmdbService {
                 .status(ServiceStatus.ACTIVE)
                 .build();
         OpsService saved = serviceRepo.save(s);
-        auditService.record("SERVICE_CREATE", "SERVICE", saved.getId(), null, null, toJson(saved), "SUCCESS");
+        auditService.record("SERVICE_CREATE", "SERVICE", saved.getId(), null, null, jsons.toJson(saved), "SUCCESS");
         return saved;
     }
 
     @Transactional
     public OpsService update(String id, Map<String, Object> body) {
         OpsService s = get(id);
-        String before = toJson(s);
+        String before = jsons.toJson(s);
         if (body.containsKey("displayName")) s.setDisplayName(body.get("displayName").toString());
         if (body.containsKey("owners")) s.setOwners(body.get("owners").toString());
         if (body.containsKey("oncallGroup")) s.setOncallGroup(body.get("oncallGroup").toString());
@@ -72,7 +72,7 @@ public class CmdbService {
         if (body.containsKey("expectedReplicas")) s.setExpectedReplicas(Integer.parseInt(body.get("expectedReplicas").toString()));
         if (body.containsKey("status")) s.setStatus(ServiceStatus.valueOf(body.get("status").toString()));
         OpsService saved = serviceRepo.save(s);
-        auditService.record("SERVICE_UPDATE", "SERVICE", saved.getId(), null, before, toJson(saved), "SUCCESS");
+        auditService.record("SERVICE_UPDATE", "SERVICE", saved.getId(), null, before, jsons.toJson(saved), "SUCCESS");
         return saved;
     }
 
@@ -119,11 +119,4 @@ public class CmdbService {
         return get(created.getId());
     }
 
-    private String toJson(Object o) {
-        try {
-            return objectMapper.writeValueAsString(o);
-        } catch (Exception e) {
-            return String.valueOf(o);
-        }
-    }
 }

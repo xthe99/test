@@ -1,14 +1,15 @@
-package com.ops.adapter.nacos;
+package com.ops.cmdb.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ops.adapter.nacos.NacosAdapter;
+import com.ops.adapter.prometheus.PrometheusAdapter;
 import com.ops.cmdb.model.BindingType;
 import com.ops.cmdb.model.ServiceBinding;
 import com.ops.cmdb.service.CmdbService;
 import com.ops.common.ApiResponse;
 import com.ops.common.BizException;
 import com.ops.common.EnvType;
-import com.ops.adapter.prometheus.PrometheusAdapter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -16,10 +17,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * 服务运行时只读视图（配置 / 实例 / Diff）。
+ * HTTP 路径沿用 /api/nacos 以保持前端兼容；实现归属 CMDB/服务工作台，不再放在 adapter 包。
+ */
 @RestController
 @RequestMapping("/api/nacos")
 @RequiredArgsConstructor
-public class NacosReadController {
+public class ServiceRuntimeController {
     private final NacosAdapter nacosAdapter;
     private final CmdbService cmdbService;
     private final ObjectMapper objectMapper;
