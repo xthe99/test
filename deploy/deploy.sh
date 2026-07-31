@@ -62,37 +62,41 @@ if [[ -f "$STAGE/vault-secrets.json" ]]; then
 fi
 
 echo "==> 远端安装 Java / Nginx / systemd"
-"${SSH[@]}" "${USER}@${HOST}" bash -s <<EOF
+# 远端 sudo 使用同一登录密码（若已免密 sudo 也可）
+"${SSH[@]}" "${USER}@${HOST}" "PASS=$(printf '%q' "$PASS") REMOTE_DIR=$(printf '%q' "$REMOTE_DIR") PORTAL_URL=$(printf '%q' "$PORTAL_URL") USER_NAME=$(printf '%q' "$USER") bash -s" <<'EOF'
 set -euo pipefail
-REMOTE_DIR='${REMOTE_DIR}'
-PORTAL_URL='${PORTAL_URL}'
-USER_NAME='${USER}'
+sudo_run() {
+  if sudo -n true 2>/dev/null; then
+    sudo "$@"
+  else
+    printf '%s\n' "$PASS" | sudo -S -p '' "$@"
+  fi
+}
 
 if command -v apt-get >/dev/null 2>&1; then
-  sudo apt-get update -y
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y openjdk-21-jre-headless nginx || \
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y openjdk-17-jre-headless nginx
+  sudo_run apt-get update -y
+  sudo_run env DEBIAN_FRONTEND=noninteractive apt-get install -y openjdk-21-jre-headless nginx || \
+  sudo_run env DEBIAN_FRONTEND=noninteractive apt-get install -y openjdk-17-jre-headless nginx
 elif command -v yum >/dev/null 2>&1; then
-  sudo yum install -y java-21-openjdk nginx || sudo yum install -y java-17-openjdk nginx
+  sudo_run yum install -y java-21-openjdk nginx || sudo_run yum install -y java-17-openjdk nginx
 fi
 
-JAVA_BIN=\$(command -v java)
-echo "java=\$JAVA_BIN"; java -version
+JAVA_BIN=$(command -v java)
+echo "java=$JAVA_BIN"; java -version
 
-# systemd unit
-sudo tee /etc/systemd/system/ops-server.service >/dev/null <<UNIT
+sudo_run tee /etc/systemd/system/ops-server.service >/dev/null <<UNIT
 [Unit]
 Description=Ops Console Server
 After=network.target
 
 [Service]
 Type=simple
-User=\${USER_NAME}
-WorkingDirectory=\${REMOTE_DIR}
+User=${USER_NAME}
+WorkingDirectory=${REMOTE_DIR}
 Environment=OPS_DEMO_ENABLED=true
 Environment=OPS_SSO_MODE=local
-Environment=OPS_PORTAL_BASE_URL=\${PORTAL_URL}
-ExecStart=\${JAVA_BIN} -Xms256m -Xmx512m -jar \${REMOTE_DIR}/ops-server.jar
+Environment=OPS_PORTAL_BASE_URL=${PORTAL_URL}
+ExecStart=${JAVA_BIN} -Xms256m -Xmx512m -jar ${REMOTE_DIR}/ops-server.jar
 Restart=on-failure
 RestartSec=5
 SuccessExitStatus=143
@@ -101,24 +105,24 @@ SuccessExitStatus=143
 WantedBy=multi-user.target
 UNIT
 
-sudo cp "\${REMOTE_DIR}/deploy/nginx-ops.conf" /etc/nginx/sites-available/ops-console.conf 2>/dev/null || true
 if [[ -d /etc/nginx/sites-available ]]; then
-  sudo ln -sfn /etc/nginx/sites-available/ops-console.conf /etc/nginx/sites-enabled/ops-console.conf
-  sudo rm -f /etc/nginx/sites-enabled/default
+  sudo_run cp "${REMOTE_DIR}/deploy/nginx-ops.conf" /etc/nginx/sites-available/ops-console.conf
+  sudo_run ln -sfn /etc/nginx/sites-available/ops-console.conf /etc/nginx/sites-enabled/ops-console.conf
+  sudo_run rm -f /etc/nginx/sites-enabled/default
 elif [[ -d /etc/nginx/conf.d ]]; then
-  sudo cp "\${REMOTE_DIR}/deploy/nginx-ops.conf" /etc/nginx/conf.d/ops-console.conf
+  sudo_run cp "${REMOTE_DIR}/deploy/nginx-ops.conf" /etc/nginx/conf.d/ops-console.conf
 fi
 
-sudo nginx -t
-sudo systemctl daemon-reload
-sudo systemctl enable ops-server nginx
-sudo systemctl restart ops-server
-sudo systemctl restart nginx
+sudo_run nginx -t
+sudo_run systemctl daemon-reload
+sudo_run systemctl enable ops-server nginx
+sudo_run systemctl restart ops-server
+sudo_run systemctl restart nginx
 
 sleep 2
 curl -fsS http://127.0.0.1:8088/actuator/health || true
 curl -fsSI http://127.0.0.1/ | head -5 || true
-echo "DEPLOY_OK \${PORTAL_URL}"
+echo "DEPLOY_OK ${PORTAL_URL}"
 EOF
 
 echo
