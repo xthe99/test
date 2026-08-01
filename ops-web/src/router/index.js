@@ -2,19 +2,19 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 
 const routes = [
-  { path: '/login', component: () => import('../views/LoginView.vue') },
+  { path: '/login', component: () => import('../views/auth/LoginView.vue') },
   {
     path: '/',
     component: () => import('../layouts/MainLayout.vue'),
     children: [
       { path: '', redirect: '/overview' },
-      { path: 'overview', component: () => import('../views/OverviewView.vue') },
-      { path: 'services', component: () => import('../views/ServicesView.vue') },
-      { path: 'services/:id', component: () => import('../views/ServiceDetailView.vue') },
-      { path: 'tickets', component: () => import('../views/TicketsView.vue') },
-      { path: 'alerts', component: () => import('../views/AlertsView.vue') },
-      { path: 'audits', component: () => import('../views/AuditsView.vue') },
-      { path: 'system', component: () => import('../views/SystemView.vue') }
+      { path: 'overview', component: () => import('../views/overview/OverviewView.vue') },
+      { path: 'services', component: () => import('../views/services/ServicesView.vue') },
+      { path: 'services/:id', component: () => import('../views/services/ServiceDetailView.vue') },
+      { path: 'tickets', component: () => import('../views/tickets/TicketsView.vue') },
+      { path: 'alerts', component: () => import('../views/alerts/AlertsView.vue') },
+      { path: 'audits', component: () => import('../views/audits/AuditsView.vue') },
+      { path: 'system', component: () => import('../views/system/SystemView.vue') }
     ]
   }
 ]

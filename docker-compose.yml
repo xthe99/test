@@ -1,0 +1,38 @@
+services:
+  ops-server:
+    build:
+      context: ./ops-server
+      dockerfile: Dockerfile
+    container_name: ops-server
+    restart: unless-stopped
+    environment:
+      OPS_DEMO_ENABLED: "true"
+      OPS_SSO_MODE: local
+      OPS_PORTAL_BASE_URL: http://192.168.0.99
+      JAVA_OPTS: "-Xms256m -Xmx512m"
+    volumes:
+      - ops-data:/app/data
+      - ./ops-server/vault-secrets.json:/app/vault-secrets.json:ro
+    expose:
+      - "8088"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8088/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  ops-web:
+    build:
+      context: ./ops-web
+      dockerfile: Dockerfile
+    container_name: ops-web
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      ops-server:
+        condition: service_healthy
+
+volumes:
+  ops-data:

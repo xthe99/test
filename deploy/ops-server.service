@@ -1,0 +1,18 @@
+[Unit]
+Description=Ops Console Server
+After=network.target
+
+[Service]
+Type=simple
+User=xthe
+WorkingDirectory=/opt/ops-console
+Environment=JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+Environment=OPS_DEMO_ENABLED=true
+Environment=OPS_SSO_MODE=local
+ExecStart=/usr/bin/java -Xms256m -Xmx512m -jar /opt/ops-console/ops-server.jar
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target

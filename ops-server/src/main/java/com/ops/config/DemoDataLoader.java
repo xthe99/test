@@ -20,6 +20,7 @@ import com.ops.policy.model.ChangeWindow;
 import com.ops.policy.repo.ChangeWindowRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -29,7 +30,11 @@ import java.time.LocalTime;
 import java.util.EnumSet;
 import java.util.Set;
 
+/**
+ * 演示种子数据。仅在 ops.demo.enabled=true 时加载，避免生产误注入演示账号与 mock 状态。
+ */
 @Component
+@ConditionalOnProperty(prefix = "ops.demo", name = "enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 public class DemoDataLoader implements CommandLineRunner {
     private final UserAccountRepository userRepo;

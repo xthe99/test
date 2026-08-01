@@ -34,11 +34,14 @@ management:
       show-details: when_authorized
 
 ops:
+  demo:
+    # 本地/演示默认开启；生产务必 OPS_DEMO_ENABLED=false
+    enabled: ${OPS_DEMO_ENABLED:true}
   jwt:
     secret: "ops-console-dev-secret-change-me-32bytes!!"
     expire-seconds: 86400
   portal:
-    base-url: http://localhost:5173
+    base-url: ${OPS_PORTAL_BASE_URL:http://localhost:5173}
   # local = 账号密码；oidc = 企业 SSO（未配 authorizationUri 时走 demo IdP）
   sso:
     mode: ${OPS_SSO_MODE:local}
